@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}관리자 대시보드 - Exam AI{% endblock %}
+{% block content %}
+<section class="grid">
+    <div class="card">
+        <h1 style="margin-top:0">관리자 대시보드</h1>
+        {% if messages %}
+            <div class="alerts">
+                {% for message in messages %}
+                    <div class="alert">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+        <form method="post">
+            {% csrf_token %}
+            <table>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>사용자</th>
+                        <th>이메일</th>
+                        <th>승인</th>
+                        <th>요금제</th>
+                        <th>남은 무료 횟수</th>
+                        <th>가입일</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in profiles %}
+                    <tr>
+                        <td><input type="checkbox" name="ids" value="{{ p.id }}"></td>
+                        <td>{{ p.user.username }}</td>
+                        <td>{{ p.user.email }}</td>
+                        <td>{{ p.approved|yesno:"승인,대기" }}</td>
+                        <td>{{ p.get_tier_display }}</td>
+                        <td>{{ p.free_generations_remaining }}</td>
+                        <td>{{ p.created_at }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7">사용자가 없습니다.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div class="actions" style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+                <button name="action" value="approve">승인</button>
+                <button name="action" value="set_free">무료로 설정</button>
+                <button name="action" value="set_pro">Pro로 설정</button>
+                <button name="action" value="reset_credits">무료 10회 초기화</button>
+                <button name="action" value="set_credits_10">10회 설정</button>
+                <button name="action" value="set_credits_5">5회 설정</button>
+                <button name="action" value="set_credits_1">1회 설정</button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}
+

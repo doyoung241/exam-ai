@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "소셜 로그인" %} - Exam AI{% endblock %}
+{% block content %}
+<section class="grid">
+    <div class="card" style="max-width:560px;">
+        <h1 style="margin-top:0">Google로 로그인하시겠습니까?</h1>
+        <p>Google 계정으로 로그인하면 더 빠르게 이용할 수 있습니다.</p>
+        <form method="post" action=".">
+            {% csrf_token %}
+            <button type="submit">Google로 로그인</button>
+            <a class="btn btn-outline" href="/accounts/login/">취소</a>
+        </form>
+    </div>
+</section>
+{% endblock %}
+

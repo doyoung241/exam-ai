@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}문제 생성 - Exam AI{% endblock %}
+{% block content %}
+<section class="grid">
+    <div class="card">
+        <h1 style="margin-top:0">문제 생성</h1>
+        {% if profile.is_pro %}
+            <p>요금제: <strong>Pro</strong> (무제한)</p>
+        {% else %}
+            <p>요금제: <strong>Free</strong> (남은 생성 횟수: {{ profile.free_generations_remaining }})</p>
+            {% if profile.free_generations_remaining < 20 %}
+                <div style="background:#fef3c7; border:1px solid #fde68a; border-radius:8px; padding:12px; margin:12px 0;">
+                    <p style="margin:0; color:#92400e; font-size:14px;">
+                        <strong>알림:</strong> 무료 사용자는 최대 {{ profile.free_generations_remaining }}개까지만 문제를 생성할 수 있습니다.
+                    </p>
+                </div>
+            {% endif %}
+        {% endif %}
+        <form method="post" enctype="multipart/form-data" action="" class="grid" style="max-width:720px;" id="quiz-form">
+            {% csrf_token %}
+            {% if form %}
+                {{ form.non_field_errors }}
+                <label>PDF 업로드 (여러 개 선택 가능)
+                    <input type="file" name="pdfs" accept="application/pdf" multiple required />
+                    <small>여러 PDF 파일을 동시에 선택할 수 있습니다.</small>
+                </label>
+                <div id="pdf-list" style="margin-top:8px;"></div>
+                <label>난이도
+                    {{ form.difficulty }}
+                </label>
+                <label>문제 유형
+                    {{ form.question_type }}
+                </label>
+                <label>문제 개수
+                    {{ form.num_questions }}
+                    <small>1개부터 20개까지 선택할 수 있습니다.</small>
+                </label>
+                <label>프롬프트 (선택)
+                    {{ form.prompt }}
+                </label>
+            {% endif %}
+            <div>
+                <button type="submit" id="submit-btn">문제 생성</button>
+            </div>
+        </form>
+
+        <!-- 로딩 화면 -->
+        <div id="loading-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; backdrop-filter:blur(4px);">
+            <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); background:white; padding:50px; border-radius:16px; text-align:center; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); max-width:400px; width:90%;">
+                <!-- 스피너 -->
+                <div style="width:60px; height:60px; border:5px solid #f3f4f6; border-top:5px solid #3b82f6; border-radius:50%; animation:spin 1s linear infinite; margin:0 auto 30px;"></div>
+                
+                <!-- 메인 메시지 -->
+                <h2 style="margin:0 0 12px 0; color:#1f2937; font-size:24px; font-weight:700;">문제 생성 중입니다...</h2>
+                
+                <!-- 설명 메시지 -->
+                <p style="margin:0 0 20px 0; color:#6b7280; font-size:16px; line-height:1.5;">
+                    PDF를 분석하고 AI가 문제를 생성하고 있습니다.<br>
+                    <strong>잠시만 기다려주세요.</strong>
+                </p>
+                
+                <!-- 진행 상태 표시 -->
+                <div style="background:#f8fafc; padding:16px; border-radius:8px; border:1px solid #e5e7eb;">
+                    <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:8px;">
+                        <div style="width:8px; height:8px; background:#3b82f6; border-radius:50%; animation:pulse 1.5s ease-in-out infinite;"></div>
+                        <div style="width:8px; height:8px; background:#3b82f6; border-radius:50%; animation:pulse 1.5s ease-in-out infinite 0.2s;"></div>
+                        <div style="width:8px; height:8px; background:#3b82f6; border-radius:50%; animation:pulse 1.5s ease-in-out infinite 0.4s;"></div>
+                    </div>
+                    <p style="margin:0; color:#6b7280; font-size:14px;">AI가 문제를 생성하고 있습니다...</p>
+                </div>
+            </div>
+        </div>
+
+        <style>
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        @keyframes pulse {
+            0%, 100% { 
+                opacity: 0.4; 
+                transform: scale(1);
+            }
+            50% { 
+                opacity: 1; 
+                transform: scale(1.2);
+            }
+        }
+        
+        #loading-overlay {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        </style>
+
+        <script>
+        // PDF 파일 목록 표시
+        document.querySelector('input[type="file"]').addEventListener('change', function(e) {
+            const pdfList = document.getElementById('pdf-list');
+            pdfList.innerHTML = '';
+            
+            Array.from(e.target.files).forEach((file, index) => {
+                const div = document.createElement('div');
+                div.style.cssText = 'display:flex; align-items:center; gap:8px; margin:4px 0; padding:8px; background:#f3f4f6; border-radius:4px;';
+                div.innerHTML = `
+                    <span>${file.name}</span>
+                    <button type="button" onclick="removeFile(${index})" style="background:#ef4444; color:white; border:none; border-radius:4px; padding:2px 6px; cursor:pointer;">×</button>
+                `;
+                pdfList.appendChild(div);
+            });
+        });
+
+        // 파일 제거 함수
+        function removeFile(index) {
+            const input = document.querySelector('input[type="file"]');
+            const dt = new DataTransfer();
+            Array.from(input.files).forEach((file, i) => {
+                if (i !== index) dt.items.add(file);
+            });
+            input.files = dt.files;
+            
+            // Re-trigger change event to update display
+            input.dispatchEvent(new Event('change'));
+        }
+
+        // 폼 제출 시 로딩 화면 표시
+        document.getElementById('quiz-form').addEventListener('submit', function(e) {
+            console.log('폼 제출 이벤트 발생');
+            
+            const submitBtn = document.getElementById('submit-btn');
+            const loadingOverlay = document.getElementById('loading-overlay');
+            
+            console.log('submitBtn:', submitBtn);
+            console.log('loadingOverlay:', loadingOverlay);
+            
+            // 버튼 비활성화
+            submitBtn.disabled = true;
+            submitBtn.textContent = '생성 중...';
+            submitBtn.style.background = '#9ca3af';
+            submitBtn.style.cursor = 'not-allowed';
+            
+            // 로딩 화면 표시
+            console.log('로딩 화면 표시 시도');
+            loadingOverlay.style.display = 'flex';
+            console.log('로딩 화면 display 속성:', loadingOverlay.style.display);
+            
+            // 페이지 새로고침 시 로딩 상태 초기화
+            window.addEventListener('beforeunload', function() {
+                loadingOverlay.style.display = 'none';
+                submitBtn.disabled = false;
+                submitBtn.textContent = '문제 생성';
+                submitBtn.style.background = '#3b82f6';
+                submitBtn.style.cursor = 'pointer';
+            });
+            
+            // 폼 제출은 계속 진행
+        });
+        
+        // 페이지 로드 시 로딩 상태 초기화
+        document.addEventListener('DOMContentLoaded', function() {
+            const loadingOverlay = document.getElementById('loading-overlay');
+            const submitBtn = document.getElementById('submit-btn');
+            
+            // 로딩 화면 숨기기
+            if (loadingOverlay) {
+                loadingOverlay.style.display = 'none';
+            }
+            
+            // 버튼 상태 초기화
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '문제 생성';
+                submitBtn.style.background = '#3b82f6';
+                submitBtn.style.cursor = 'pointer';
+            }
+        });
+        
+        // 페이지 언로드 시 로딩 상태 초기화
+        window.addEventListener('beforeunload', function() {
+            const loadingOverlay = document.getElementById('loading-overlay');
+            const submitBtn = document.getElementById('submit-btn');
+            
+            if (loadingOverlay) {
+                loadingOverlay.style.display = 'none';
+            }
+            
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '문제 생성';
+                submitBtn.style.background = '#3b82f6';
+                submitBtn.style.cursor = 'pointer';
+            }
+        });
+        </script>
+    </div>
+{% endblock %}
+

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}문제 풀기 - Exam AI{% endblock %}
+{% block content %}
+<section class="grid">
+    <div class="card">
+        <h1 style="margin-top:0">문제 풀기</h1>
+        <p>난이도: {{ generation.get_difficulty_display }} / 유형: {{ generation.get_question_type_display }}</p>
+        <form method="post" class="grid">
+            {% csrf_token %}
+            {% for field in form %}
+                <div>
+                    <label>{{ field.label }}</label>
+                    {{ field }}
+                    {{ field.errors }}
+                </div>
+            {% endfor %}
+            <div>
+                <button type="submit">제출</button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}이용내역 - Exam AI{% endblock %}
+{% block content %}
+<section class="grid">
+    <div class="card">
+        <h1 style="margin-top:0">이용내역</h1>
+    <form method="get" style="margin-bottom:12px; display:flex; gap:8px; align-items:center; flex-wrap: wrap;">
+        <label>유형
+            <select name="type">
+                <option value="">전체</option>
+                <option value="multiple_choice" {% if request.GET.type == 'multiple_choice' %}selected{% endif %}>객관식</option>
+                <option value="short_answer" {% if request.GET.type == 'short_answer' %}selected{% endif %}>서술형</option>
+                <option value="ox" {% if request.GET.type == 'ox' %}selected{% endif %}>OX</option>
+            </select>
+        </label>
+        <label>난이도
+            <select name="difficulty">
+                <option value="">전체</option>
+                <option value="easy" {% if request.GET.difficulty == 'easy' %}selected{% endif %}>하</option>
+                <option value="medium" {% if request.GET.difficulty == 'medium' %}selected{% endif %}>중</option>
+                <option value="hard" {% if request.GET.difficulty == 'hard' %}selected{% endif %}>상</option>
+            </select>
+        </label>
+        <label>시작일 <input type="date" name="start" value="{{ request.GET.start }}"></label>
+        <label>종료일 <input type="date" name="end" value="{{ request.GET.end }}"></label>
+        <button type="submit">필터</button>
+        <a href="?type={{ request.GET.type }}&difficulty={{ request.GET.difficulty }}&start={{ request.GET.start }}&end={{ request.GET.end }}&export=csv">CSV 내보내기</a>
+    </form>
+    {% if summary %}
+        <p>총 {{ summary.total }}건 · 유형별: 객관식 {{ summary.by_type.객관식 }}, 서술형 {{ summary.by_type.서술형 }}, OX {{ summary.by_type.OX }}</p>
+    {% endif %}
+    <table>
+        <thead>
+            <tr>
+                <th>생성일</th>
+                <th>난이도</th>
+                <th>유형</th>
+                <th>사용 페이지</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for g in generations %}
+            <tr>
+                <td>{{ g.created_at }}</td>
+                <td>{{ g.get_difficulty_display }}</td>
+                <td>{{ g.get_question_type_display }}</td>
+                <td>{{ g.used_pages }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4">이용내역이 없습니다.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</section>
+{% endblock %}
+

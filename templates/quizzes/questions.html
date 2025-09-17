@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}문제 풀기 - Exam AI{% endblock %}
+{% block content %}
+<section class="grid">
+    <div class="card">
+        <h1 style="margin-top:0">문제 풀기</h1>
+        {% if generation.pdf %}
+            <p><strong>PDF:</strong> {{ generation.pdf.file.name }}</p>
+        {% endif %}
+        <p><strong>난이도:</strong> {{ generation.get_difficulty_display }} / <strong>유형:</strong> {{ generation.get_question_type_display }}</p>
+        
+        <div style="margin-top:20px;">
+            <p style="color:#6b7280; margin-bottom:20px;">아래 문제들을 풀어보세요. 모든 문제에 답안을 입력한 후 제출 버튼을 눌러주세요.</p>
+            
+            <form id="quiz-form" method="post" action="{% url 'quiz_submit' generation.id %}">
+                {% csrf_token %}
+                {% for q in generation.questions.all %}
+                <div class="card" style="margin-bottom:20px; border:1px solid #e5e7eb;">
+                    <div style="display:flex; align-items:center; margin-bottom:12px;">
+                        <span style="background:#3b82f6; color:white; padding:4px 8px; border-radius:4px; font-size:12px; font-weight:600; margin-right:8px;">
+                            문제 {{ forloop.counter }}
+                        </span>
+                        <span style="color:#6b7280; font-size:14px;">
+                            {% if q.choices_json %}객관식{% elif generation.question_type == "ox" %}O/X{% else %}주관식{% endif %}
+                        </span>
+                    </div>
+                    
+                    <div style="background:#f8fafc; padding:16px; border-radius:8px; margin-bottom:16px; border-left:4px solid #3b82f6;">
+                        <p style="margin:0; font-size:16px; line-height:1.6; color:#1f2937;">{{ q.text }}</p>
+                    </div>
+                    
+                    <!-- 객관식 선택지 표시 -->
+                    {% if generation.question_type == "multiple_choice" %}
+                        <div style="margin-top:12px;">
+                            <div id="choices_{{ q.id }}">
+                                <!-- JavaScript로 동적 생성 -->
+                            </div>
+                            <script type="application/json" data-choices="{{ q.id }}">{{ q.choices_json|default:"[]"|safe }}</script>
+                        </div>
+                    {% elif generation.question_type == "ox" %}
+                        <!-- O/X 문제 -->
+                        <div style="margin-top:12px;">
+                            <div style="display:flex; gap:12px;">
+                                <label style="flex:1; display:block; padding:12px; background:#f9fafb; border:2px solid #e5e7eb; border-radius:8px; cursor:pointer; text-align:center; transition:all 0.2s;" onmouseover="this.style.borderColor='#3b82f6'" onmouseout="this.style.borderColor='#e5e7eb'">
+                                    <input type="radio" name="q_{{ q.id }}" value="O" style="margin-right:8px;">
+                                    <span style="font-size:18px; font-weight:600; color:#059669;">O</span>
+                                </label>
+                                <label style="flex:1; display:block; padding:12px; background:#f9fafb; border:2px solid #e5e7eb; border-radius:8px; cursor:pointer; text-align:center; transition:all 0.2s;" onmouseover="this.style.borderColor='#3b82f6'" onmouseout="this.style.borderColor='#e5e7eb'">
+                                    <input type="radio" name="q_{{ q.id }}" value="X" style="margin-right:8px;">
+                                    <span style="font-size:18px; font-weight:600; color:#dc2626;">X</span>
+                                </label>
+                            </div>
+                        </div>
+                    {% else %}
+                        <!-- 주관식 문제 -->
+                        <div style="margin-top:12px;">
+                            <textarea name="q_{{ q.id }}" rows="4" style="width:100%; padding:12px; border:2px solid #e5e7eb; border-radius:8px; resize:vertical; font-size:14px; line-height:1.5;" placeholder="답안을 입력하세요..." onfocus="this.style.borderColor='#3b82f6'" onblur="this.style.borderColor='#e5e7eb'"></textarea>
+                        </div>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <div class="card">
+                    <p>생성된 문제가 없습니다.</p>
+                </div>
+                {% endfor %}
+                
+                       <!-- 답안 제출 버튼 -->
+                       <div style="text-align:center; margin-top:32px; padding:20px; background:#f8fafc; border-radius:12px;">
+                           <button type="submit" id="submit-btn" class="btn" style="padding:16px 32px; font-size:16px; font-weight:600; background:#3b82f6; color:white; border:none; border-radius:8px; cursor:pointer; transition:background 0.2s;" onmouseover="this.style.background='#2563eb'" onmouseout="this.style.background='#3b82f6'">
+                               답안 제출하기
+                           </button>
+                       </div>
+            </form>
+        </div>
+    </div>
+</section>
+
+<!-- 답안 채점 로딩 화면 -->
+<div id="grading-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; backdrop-filter:blur(4px);">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); background:white; padding:50px; border-radius:16px; text-align:center; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); max-width:400px; width:90%;">
+        <!-- 스피너 -->
+        <div style="width:60px; height:60px; border:5px solid #f3f4f6; border-top:5px solid #10b981; border-radius:50%; animation:spin 1s linear infinite; margin:0 auto 30px;"></div>
+        
+        <!-- 메인 메시지 -->
+        <h2 style="margin:0 0 12px 0; color:#1f2937; font-size:24px; font-weight:700;">답안 채점 중입니다...</h2>
+        
+        <!-- 설명 메시지 -->
+        <p style="margin:0 0 20px 0; color:#6b7280; font-size:16px; line-height:1.5;">
+            AI가 답안을 채점하고 피드백을 생성하고 있습니다.<br>
+            <strong>잠시만 기다려주세요.</strong>
+        </p>
+        
+        <!-- 진행 상태 표시 -->
+        <div style="background:#f0fdf4; padding:16px; border-radius:8px; border:1px solid #bbf7d0;">
+            <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:8px;">
+                <div style="width:8px; height:8px; background:#10b981; border-radius:50%; animation:pulse 1.5s ease-in-out infinite;"></div>
+                <div style="width:8px; height:8px; background:#10b981; border-radius:50%; animation:pulse 1.5s ease-in-out infinite 0.2s;"></div>
+                <div style="width:8px; height:8px; background:#10b981; border-radius:50%; animation:pulse 1.5s ease-in-out infinite 0.4s;"></div>
+            </div>
+            <p style="margin:0; color:#6b7280; font-size:14px;">AI가 답안을 채점하고 있습니다...</p>
+        </div>
+    </div>
+</div>
+
+<style>
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes pulse {
+    0%, 100% { 
+        opacity: 0.4; 
+        transform: scale(1);
+    }
+    50% { 
+        opacity: 1; 
+        transform: scale(1.2);
+    }
+}
+
+#grading-overlay {
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+</style>
+
+<script>
+// 객관식 선택지 동적 생성
+function generateChoices() {
+    console.log('=== generateChoices 함수 시작 ===');
+    const choiceElements = document.querySelectorAll('[id^="choices_"]');
+    console.log('찾은 choiceElements 개수:', choiceElements.length);
+    
+    choiceElements.forEach(element => {
+        const questionId = element.id.replace('choices_', '');
+        console.log(`\n--- 문제 ID: ${questionId} 처리 시작 ---`);
+        
+        const choicesJson = document.querySelector(`[data-choices="${questionId}"]`);
+        if (choicesJson) {
+            console.log('choicesJson 요소 찾음');
+            console.log('choicesJson.textContent:', choicesJson.textContent);
+            console.log('choicesJson.textContent 길이:', choicesJson.textContent.length);
+            
+            try {
+                // 유니코드 이스케이프 시퀀스 처리
+                let jsonText = choicesJson.textContent;
+                console.log('원본 JSON 텍스트:', jsonText);
+                
+                const choices = JSON.parse(jsonText);
+                console.log('JSON 파싱 성공!');
+                console.log('파싱된 choices:', choices);
+                console.log('choices 타입:', typeof choices);
+                console.log('choices가 배열인가?', Array.isArray(choices));
+                console.log('choices 길이:', choices ? choices.length : 'undefined');
+                
+                if (Array.isArray(choices) && choices.length > 0) {
+                    console.log(`${choices.length}개의 선택지 생성 시작`);
+                    choices.forEach((choice, index) => {
+                        console.log(`  선택지 ${index + 1}: "${choice}"`);
+                        
+                        const label = document.createElement('label');
+                        label.style.cssText = 'display:block; margin:8px 0; padding:12px; background:#f9fafb; border:2px solid #e5e7eb; border-radius:8px; cursor:pointer; transition:all 0.2s;';
+                        
+                        const input = document.createElement('input');
+                        input.type = 'radio';
+                        input.name = `q_${questionId}`;
+                        input.value = index;
+                        input.style.marginRight = '12px';
+                        
+                        const choiceText = document.createElement('span');
+                        choiceText.textContent = choice;
+                        choiceText.style.fontSize = '14px';
+                        choiceText.style.color = '#374151';
+                        
+                        label.appendChild(input);
+                        label.appendChild(choiceText);
+                        
+                        // 호버 효과
+                        label.addEventListener('mouseenter', function() {
+                            this.style.borderColor = '#3b82f6';
+                            this.style.backgroundColor = '#eff6ff';
+                        });
+                        
+                        label.addEventListener('mouseleave', function() {
+                            this.style.borderColor = '#e5e7eb';
+                            this.style.backgroundColor = '#f9fafb';
+                        });
+                        
+                        // 선택 효과
+                        input.addEventListener('change', function() {
+                            if (this.checked) {
+                                label.style.borderColor = '#3b82f6';
+                                label.style.backgroundColor = '#eff6ff';
+                            }
+                        });
+                        
+                        element.appendChild(label);
+                    });
+                    console.log(`✅ ${choices.length}개의 선택지 생성 완료`);
+                } else {
+                    console.log('❌ choices가 비어있거나 배열이 아님');
+                    console.log('choices 값:', choices);
+                    console.log('choices 타입:', typeof choices);
+                }
+            } catch (e) {
+                console.error('❌ JSON 파싱 실패:', e);
+                console.error('choicesJson 내용:', choicesJson.textContent);
+            }
+        } else {
+            console.log('❌ choicesJson 요소를 찾을 수 없음, questionId:', questionId);
+        }
+    });
+    console.log('=== generateChoices 함수 완료 ===');
+}
+
+// 폼 제출 시 로딩 화면 표시
+document.getElementById('quiz-form').addEventListener('submit', function(e) {
+    const submitBtn = document.getElementById('submit-btn');
+    const gradingOverlay = document.getElementById('grading-overlay');
+    
+    // 버튼 비활성화
+    submitBtn.disabled = true;
+    submitBtn.textContent = '채점 중...';
+    submitBtn.style.background = '#9ca3af';
+    submitBtn.style.cursor = 'not-allowed';
+    
+    // 로딩 화면 표시
+    gradingOverlay.style.display = 'flex';
+    
+    // 페이지 새로고침 시 로딩 상태 초기화
+    window.addEventListener('beforeunload', function() {
+        gradingOverlay.style.display = 'none';
+        submitBtn.disabled = false;
+        submitBtn.textContent = '답안 제출하기';
+        submitBtn.style.background = '#3b82f6';
+        submitBtn.style.cursor = 'pointer';
+    });
+    
+    // 폼 제출은 계속 진행
+});
+
+// 페이지 로드 시 초기화
+document.addEventListener('DOMContentLoaded', function() {
+    const gradingOverlay = document.getElementById('grading-overlay');
+    const submitBtn = document.getElementById('submit-btn');
+    
+    // 로딩 화면 숨기기
+    if (gradingOverlay) {
+        gradingOverlay.style.display = 'none';
+    }
+    
+    // 버튼 상태 초기화
+    if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '답안 제출하기';
+        submitBtn.style.background = '#3b82f6';
+        submitBtn.style.cursor = 'pointer';
+    }
+    
+    // 객관식 선택지 생성
+    generateChoices();
+});
+
+// 페이지 언로드 시 로딩 상태 초기화
+window.addEventListener('beforeunload', function() {
+    const gradingOverlay = document.getElementById('grading-overlay');
+    const submitBtn = document.getElementById('submit-btn');
+    
+    if (gradingOverlay) {
+        gradingOverlay.style.display = 'none';
+    }
+    
+    if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '답안 제출하기';
+        submitBtn.style.background = '#3b82f6';
+        submitBtn.style.cursor = 'pointer';
+    }
+});
+</script>
+{% endblock %}

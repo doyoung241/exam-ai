@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "로그아웃" %} - Exam AI{% endblock %}
+{% block content %}
+<section class="grid">
+    <div class="card" style="max-width:560px;">
+        <h1 style="margin-top:0">{% trans "로그아웃 하시겠습니까?" %}</h1>
+        <form method="post" action=".">
+            {% csrf_token %}
+            <button type="submit">{% trans "로그아웃" %}</button>
+            <a class="btn btn-outline" href="/">{% trans "취소" %}</a>
+        </form>
+    </div>
+</section>
+{% endblock %}
+
